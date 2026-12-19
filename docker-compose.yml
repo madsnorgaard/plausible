@@ -10,7 +10,7 @@ services:
       - "traefik.enable=false"
 
   plausible_events_db:
-    image: clickhouse/clickhouse-server:26.11.17.11-alpine
+    image: clickhouse/clickhouse-server:26.11.25.11-alpine
     restart: unless-stopped
     volumes:
       - event_data:/var/lib/clickhouse
@@ -23,7 +23,7 @@ services:
       - "traefik.enable=false"
 
   plausible:
-    image: ghcr.io/plausible/community-edition:${PLAUSIBLE_VERSION:-v2.1.4}
+    image: ghcr.io/plausible/community-edition:${PLAUSIBLE_VERSION:-v2.1.5}
     restart: unless-stopped
     command: sh -c "sleep 10 && /entrypoint.sh db createdb && /entrypoint.sh db migrate && /entrypoint.sh run"
     depends_on:
