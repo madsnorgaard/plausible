@@ -12,4 +12,10 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
+    # Both hold data on disk: Postgres majors need dump/restore, and ClickHouse
+    # has to move together with Plausible itself. Upgrade these by hand.
+    ignore:
+      - dependency-name: "postgres"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "clickhouse/clickhouse-server"
     open-pull-requests-limit: 5
