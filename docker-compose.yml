@@ -6,15 +6,27 @@ services:
       - db_data:/var/lib/postgresql/data
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      start_period: 1m
     labels:
       - "traefik.enable=false"
 
   plausible_events_db:
-    image: clickhouse/clickhouse-server:24.3.3.102-alpine
+    image: clickhouse/clickhouse-server:24.12-alpine
     restart: unless-stopped
     volumes:
       - event_data:/var/lib/clickhouse
       - event_logs:/var/log/clickhouse-server
+      - ./clickhouse/logs.xml:/etc/clickhouse-server/config.d/logs.xml:ro
+      - ./clickhouse/ipv4-only.xml:/etc/clickhouse-server/config.d/ipv4-only.xml:ro
+      - ./clickhouse/low-resources.xml:/etc/clickhouse-server/config.d/low-resources.xml:ro
+      - ./clickhouse/default-profile-low-resources-overrides.xml:/etc/clickhouse-server/users.d/default-profile-low-resources-overrides.xml:ro
+    environment:
+      CLICKHOUSE_SKIP_USER_SETUP: 1
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-verbose --tries=1 -O - http://127.0.0.1:8123/ping || exit 1"]
+      start_period: 1m
     ulimits:
       nofile:
         soft: 262144
@@ -23,13 +35,22 @@ services:
       - "traefik.enable=false"
 
   plausible:
-    image: ghcr.io/plausible/community-edition:${PLAUSIBLE_VERSION:-v2.1.4}
+    image: ghcr.io/plausible/community-edition:${PLAUSIBLE_VERSION:-v3.2.2}
     restart: unless-stopped
-    command: sh -c "sleep 10 && /entrypoint.sh db createdb && /entrypoint.sh db migrate && /entrypoint.sh run"
+    command: sh -c "/entrypoint.sh db createdb && /entrypoint.sh db migrate && /entrypoint.sh run"
     depends_on:
-      - plausible_db
-      - plausible_events_db
+      plausible_db:
+        condition: service_healthy
+      plausible_events_db:
+        condition: service_healthy
+    volumes:
+      - app_data:/var/lib/plausible
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
     environment:
+      TMPDIR: /var/lib/plausible/tmp
       BASE_URL: https://${PLAUSIBLE_DOMAIN}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE}
       DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@plausible_db/plausible
@@ -49,8 +70,8 @@ services:
       # Fix CORS conflict: strip credentials header (wildcard origin + credentials is invalid)
       - "traefik.http.middlewares.plausible-headers.headers.customResponseHeaders.Access-Control-Allow-Credentials="
       - "traefik.http.routers.plausible.middlewares=plausible-headers"
-      # GHSA-g297-gc38-5wjr: Plugins API token holders can run code on < 3.2.2.
-      # Loopback-only allowlist = 403 for everyone. Remove after upgrading to 3.2.2.
+      # Nothing here uses the Plugins API (GHSA-g297-gc38-5wjr, fixed in 3.2.2), so it
+      # stays closed: loopback-only allowlist = 403 for everyone.
       - "traefik.http.routers.plausible-plugins-block.rule=Host(`${PLAUSIBLE_DOMAIN}`) && PathPrefix(`/api/plugins`)"
       - "traefik.http.routers.plausible-plugins-block.tls.certresolver=lets-encrypt"
       - "traefik.http.routers.plausible-plugins-block.service=plausible"
@@ -60,7 +81,7 @@ services:
   plausible_exporter:
     image: ghcr.io/riesinger/plausible-exporter:latest
     restart: unless-stopped
-    # Scraped by Prometheus over the shared 'web' network as plausible_exporter:9877.
+    # Scraped by Prometheus over the shared 'web' network as plausible_exporter:8080.
     # No host port: it previously published 127.0.0.1:9877 (loopback only, unreachable
     # from containers) and VPS2 ufw blocks container->host on internal ports anyway.
     # NOTE: still requires PLAUSIBLE_API_KEY in .env or the exporter crash-loops
@@ -86,3 +107,5 @@ volumes:
     name: plausible_event_data
   event_logs:
     name: plausible_event_logs
+  app_data:
+    name: plausible_app_data

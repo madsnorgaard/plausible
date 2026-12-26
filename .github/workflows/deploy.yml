@@ -23,6 +23,6 @@ jobs:
               "project_dir": "plausible",
               "project_type": "platform",
               "sync_code": "true",
-              "sync_files": "docker-compose.yml",
+              "sync_files": "docker-compose.yml clickhouse/logs.xml clickhouse/ipv4-only.xml clickhouse/low-resources.xml clickhouse/default-profile-low-resources-overrides.xml",
               "force_recreate": "${{ inputs.force_recreate || false }}"
             }
