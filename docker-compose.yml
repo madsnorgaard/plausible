@@ -79,6 +79,7 @@ services:
       - "traefik.http.middlewares.plausible-plugins-deny.ipallowlist.sourcerange=127.0.0.1/32"
 
   plausible_exporter:
+    mem_limit: 1g
     image: ghcr.io/riesinger/plausible-exporter:latest
     restart: unless-stopped
     # Scraped by Prometheus over the shared 'web' network as plausible_exporter:8080.
